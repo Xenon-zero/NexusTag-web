@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport"
+  content="width=device-width,initial-scale=1">
+<title>NexusTag Dashboard</title>
+
+<link rel="stylesheet" href=
+  "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+<style>
+  * { margin:0; padding:0; box-sizing:border-box }
+
+  body {
+    font-family: Arial, sans-serif;
+    background: #0D1B2A;
+    color: #EDF2F9;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  header {
+    background: #0A1628;
+    padding: 14px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    border-bottom: 2px solid #2E86DE;
+  }
+
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .logo {
+    width: 32px;
+    height: 32px;
+    background: #2E86DE;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+  }
+
+  header h1 {
+    font-size: 20px;
+    color: #2E86DE;
+    letter-spacing: 1px;
+  }
+
+  header h1 span { color: #EDF2F9 }
+
+  #connStatus {
+    font-size: 12px;
+    padding: 4px 12px;
+    border-radius: 12px;
+    background: #C0392B;
+    font-weight: bold;
+  }
+
+  #connStatus.on { background: #1A8A4A }
+
+  #map { flex: 1; width: 100% }
+
+  .bottom {
+    background: #0A1628;
+    padding: 12px 20px;
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+    border-top: 1px solid #1E3A5F;
+  }
+
+  .info {
+    flex: 1;
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+
+  .info-item { display: flex; flex-direction: column }
+
+  .lbl {
+    font-size: 10px;
+    color: #5A7A9A;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .val {
+    font-size: 14px;
+    font-weight: bold;
+    color: #EDF2F9;
+  }
+
+  .btns { display: flex; gap: 8px; flex-wrap: wrap }
+
+  button {
+    padding: 8px 14px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: bold;
+    color: white;
+  }
+
+  select {
+    background: #0D1B2A;
+    color: #EDF2F9;
+    border: 1px solid #1E3A5F;
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 13px;
+    max-width: 180px;
+  }
+
+  /* ── Modal ── */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(0,0,0,0.75);
+    z-index: 9999;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .modal-overlay.show { display: flex }
+
+  .modal {
+    background: #0A1628;
+    border: 1px solid #2E86DE;
+    border-radius: 14px;
+    padding: 28px;
+    width: 320px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .modal h2 {
+    color: #2E86DE;
+    font-size: 17px;
+    margin: 0;
+  }
+
+  .modal-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .modal-field label {
+    font-size: 11px;
+    color: #5A7A9A;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .modal-field input {
+    background: #0D1B2A;
+    color: #EDF2F9;
+    border: 1px solid #1E3A5F;
+    padding: 10px 12px;
+    border-radius: 8px;
+    font-size: 13px;
+    outline: none;
+    transition: border 0.2s;
+  }
+
+  .modal-field input:focus { border-color: #2E86DE }
+
+  .modal-error {
+    color: #E74C3C;
+    font-size: 12px;
+    display: none;
+    margin: 0;
+  }
+
+  .modal-btns { display: flex; gap: 10px }
+  .modal-btns button { flex: 1; padding: 10px }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <div class="logo">🏷</div>
+    <h1>Nexus<span>Tag</span></h1>
+  </div>
+  <div style="display:flex;gap:10px;align-items:center">
+    <select id="tagSelect" onchange="switchTag()">
+      <option value="">Loading tags...</option>
+    </select>
+    <button onclick="showRenameModal()"
+      id="btnRename"
+      title="Rename this tag"
+      style="background:#1E3A5F;padding:7px 12px;
+      font-size:14px;display:none">
+      ✏
+    </button>
+    <button onclick="showAddTag()"
+      style="background:#2E86DE;padding:7px 14px;
+      font-size:18px;line-height:1;border-radius:8px">
+      +
+    </button>
+    <span id="connStatus">Offline</span>
+  </div>
+</header>
+
+<div id="map"></div>
+
+<div class="bottom">
+  <div class="info">
+    <div class="info-item">
+      <span class="lbl">Tag Name</span>
+      <span class="val" id="infoTagName">--</span>
+    </div>
+    <div class="info-item">
+      <span class="lbl">Last Seen</span>
+      <span class="val" id="lastSeen">--</span>
+    </div>
+    <div class="info-item">
+      <span class="lbl">Battery</span>
+      <span class="val" id="battery">--%</span>
+    </div>
+    <div class="info-item">
+      <span class="lbl">Status</span>
+      <span class="val" id="motionStatus">--</span>
+    </div>
+    <div class="info-item">
+      <span class="lbl">Coordinates</span>
+      <span class="val" id="coords">--</span>
+    </div>
+  </div>
+
+  <div class="btns">
+    <button style="background:#2E86DE"
+      onclick="centerMap()">📍 Center</button>
+    <button style="background:#6C3483"
+      id="btnHist" onclick="toggleHistory()">
+      📂 History</button>
+    <button style="background:#1A8A4A"
+      onclick="ringTag()">🔔 Ring</button>
+    <button style="background:#C0392B"
+      id="btnOn" onclick="lostOn()">
+      🚨 Lost Mode</button>
+    <button style="background:#1A8A4A;display:none"
+      id="btnOff" onclick="lostOff()">
+      ✅ Cancel Lost</button>
+  </div>
+</div>
+
+<!-- Add Tag Modal -->
+<div id="addTagModal" class="modal-overlay">
+  <div class="modal">
+    <h2>🏷 Add New Tag</h2>
+
+    <div class="modal-field">
+      <label>Tag ID</label>
+      <input id="inputTagId"
+        placeholder="e.g. nexus-1234"
+        oninput="this.value=this.value.toUpperCase()"/>
+    </div>
+
+    <div class="modal-field">
+      <label>Tag Name (optional)</label>
+      <input id="inputTagName"
+        placeholder="e.g. My Keys"/>
+    </div>
+
+    <p id="addTagError" class="modal-error"></p>
+
+    <div class="modal-btns">
+      <button onclick="hideAddTag()"
+        style="background:#1E3A5F">Cancel</button>
+      <button onclick="addTag()"
+        style="background:#2E86DE">Add Tag</button>
+    </div>
+  </div>
+</div>
+
+<!-- Rename Tag Modal -->
+<div id="renameModal" class="modal-overlay">
+  <div class="modal">
+    <h2>✏ Rename Tag</h2>
+
+    <div class="modal-field">
+      <label>Tag ID</label>
+      <input id="renameTagId" disabled
+        style="opacity:0.5;cursor:not-allowed"/>
+    </div>
+
+    <div class="modal-field">
+      <label>New Name</label>
+      <input id="renameTagName"
+        placeholder="e.g. My Wallet"/>
+    </div>
+
+    <p id="renameError" class="modal-error"></p>
+
+    <div class="modal-btns">
+      <button onclick="hideRenameModal()"
+        style="background:#1E3A5F">Cancel</button>
+      <button onclick="saveRename()"
+        style="background:#2E86DE">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- Firebase SDK -->
+<script src=
+  "https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js">
+</script>
+<script src=
+  "https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js">
+</script>
+<script src=
+  "https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js">
+</script>
+
+<!-- Leaflet JS -->
+<script src=
+  "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js">
+</script>
+
+<script>
+
+// ══════════════════════════════════════
+//  PASTE YOUR FIREBASE CONFIG HERE
+//  Firebase Console → Project Settings
+//  → Your apps → Web app
+// ══════════════════════════════════════
+const firebaseConfig = {
+  apiKey:            "AIzaSyBTHy6vQKRBXOTugSMuEbyYr2tVRXKvy9k",
+  authDomain:        "nexustag-baf39.firebaseapp.com",
+  databaseURL:       "https://nexustag-baf39-default-rtdb.firebaseio.com",
+  projectId:         "nexustag-baf39",
+  storageBucket:     "nexustag-baf39.firebasestorage.app",
+  messagingSenderId: "929617560979",
+  appId:             "1:929617560979:web:24f693f303ad16c5839466"
+};
+// ══════════════════════════════════════
+
+firebase.initializeApp(firebaseConfig);
+const db   = firebase.database();
+const auth = firebase.auth();
+
+let map, marker, histLine;
+let tag     = null;
+let tagName = null;
+let histOn  = false;
+
+// ── Init map ──
+map = L.map("map").setView([7.2906, 80.6337], 15);
+L.tileLayer(
+  "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+  { attribution: "© OpenStreetMap contributors", maxZoom: 19 }
+).addTo(map);
+
+// ── Marker icon ──
+function makeIcon() {
+  return L.divIcon({
+    className: "",
+    html: `<div style="
+      width:20px;height:20px;
+      background:#2E86DE;
+      border:3px solid #EDF2F9;
+      border-radius:50%;
+      box-shadow:0 0 6px #2E86DE">
+    </div>`,
+    iconSize:   [20, 20],
+    iconAnchor: [10, 10]
+  });
+}
+
+// ── Get Firebase ref based on auth ──
+function tagRef(tagId) {
+  const user = auth.currentUser;
+  return user
+    ? db.ref("users/" + user.uid + "/tags/" + tagId)
+    : db.ref("tags/" + tagId);
+}
+
+function tagsRef() {
+  const user = auth.currentUser;
+  return user
+    ? db.ref("users/" + user.uid + "/tags")
+    : db.ref("tags");
+}
+
+// ── Load tags into dropdown ──
+function loadUserTags() {
+  tagsRef().once("value", snap => {
+    const select = document.getElementById("tagSelect");
+    select.innerHTML = "";
+
+    if (!snap.exists()) {
+      const opt       = document.createElement("option");
+      opt.value       = "";
+      opt.textContent = "No tags — click + to add";
+      select.appendChild(opt);
+      document.getElementById("btnRename")
+        .style.display = "none";
+      return;
+    }
+
+    snap.forEach(child => {
+      const data      = child.val();
+      const opt       = document.createElement("option");
+      opt.value       = child.key;
+      // Store name in dataset for easy access
+      opt.dataset.name =
+        (data && data.name) ? data.name : child.key;
+      opt.textContent  = opt.dataset.name;
+      select.appendChild(opt);
+    });
+
+    // Auto select first
+    const first = select.options[0];
+    tag     = first.value;
+    tagName = first.dataset.name;
+    document.getElementById("btnRename")
+      .style.display = "inline-block";
+    updateInfoTagName();
+    if (tag) listenTag(tag);
+  });
+}
+
+// ── Update Tag Name in info bar ──
+function updateInfoTagName() {
+  document.getElementById("infoTagName")
+    .textContent = tagName || tag || "--";
+}
+
+// ── Listen for live location ──
+function listenTag(tagId) {
+  db.ref("sightings/" + tagId).off();
+
+  db.ref("sightings/" + tagId)
+    .orderByChild("time")
+    .limitToLast(1)
+    .on("child_added", snap => {
+      const d = snap.val();
+      if (!d || !d.lat || !d.lon) return;
+      updateMarker(d.lat, d.lon);
+      updateInfo(d);
+      setOnline(true);
+    });
+}
+
+// ── Place / move marker ──
+function updateMarker(lat, lon) {
+  const pos = [lat, lon];
+  if (!marker) {
+    marker = L.marker(pos, { icon: makeIcon() }).addTo(map);
+    marker.bindPopup(
+      "<b>" + (tagName || tag) + "</b><br>" + tag);
+    map.setView(pos, 16);
+  } else {
+    marker.setLatLng(pos);
+    marker.getPopup().setContent(
+      "<b>" + (tagName || tag) + "</b><br>" + tag);
+    map.panTo(pos);
+  }
+}
+
+// ── Update info bar ──
+function updateInfo(d) {
+  document.getElementById("lastSeen")
+    .textContent = timeAgo(d.time);
+  document.getElementById("coords")
+    .textContent =
+      d.lat.toFixed(5) + ", " + d.lon.toFixed(5);
+  if (d.battery)
+    document.getElementById("battery")
+      .textContent = d.battery + "%";
+  if (d.status)
+    document.getElementById("motionStatus")
+      .textContent = d.status;
+}
+
+// ── Online/Offline badge ──
+function setOnline(on) {
+  const el = document.getElementById("connStatus");
+  el.textContent = on ? "Online" : "Offline";
+  if (on) el.classList.add("on");
+  else    el.classList.remove("on");
+}
+
+// ── Center map ──
+function centerMap() {
+  if (marker) map.setView(marker.getLatLng(), 16);
+}
+
+// ── History trail ──
+function toggleHistory() {
+  histOn = !histOn;
+  document.getElementById("btnHist").textContent =
+    histOn ? "📂 Hide History" : "📂 History";
+
+  if (histOn) {
+    db.ref("sightings/" + tag)
+      .orderByChild("time")
+      .limitToLast(20)
+      .once("value", snap => {
+        const pts = [];
+        snap.forEach(c => {
+          const d = c.val();
+          if (d.lat && d.lon) pts.push([d.lat, d.lon]);
+        });
+        if (histLine) map.removeLayer(histLine);
+        histLine = L.polyline(pts, {
+          color: "#2E86DE", weight: 4, opacity: 0.8
+        }).addTo(map);
+        if (pts.length > 1)
+          map.fitBounds(histLine.getBounds(),
+            { padding: [30, 30] });
+      });
+  } else {
+    if (histLine) { map.removeLayer(histLine); histLine = null; }
+  }
+}
+
+// ── Ring ──
+function ringTag() {
+  if (!tag) return;
+  db.ref("commands/" + tag)
+    .set({ cmd: "RING", time: Date.now() });
+  alert("🔔 Ring command sent to " + (tagName || tag));
+}
+
+// ── Lost mode on ──
+function lostOn() {
+  if (!tag) return;
+  db.ref("tags/" + tag + "/lost_mode").set(true);
+  db.ref("commands/" + tag)
+    .set({ cmd: "LOST_ON", time: Date.now() });
+  document.getElementById("btnOn").style.display  = "none";
+  document.getElementById("btnOff").style.display = "block";
+  alert("🚨 Lost mode activated for " + (tagName || tag));
+}
+
+// ── Lost mode off ──
+function lostOff() {
+  if (!tag) return;
+  db.ref("tags/" + tag + "/lost_mode").set(false);
+  db.ref("commands/" + tag)
+    .set({ cmd: "LOST_OFF", time: Date.now() });
+  document.getElementById("btnOn").style.display  = "block";
+  document.getElementById("btnOff").style.display = "none";
+}
+
+// ── Switch tag ──
+function switchTag() {
+  const select = document.getElementById("tagSelect");
+  tag     = select.value;
+  tagName = select.options[select.selectedIndex]
+              .dataset.name || tag;
+
+  if (!tag) return;
+
+  if (marker)  { map.removeLayer(marker);   marker   = null; }
+  if (histLine){ map.removeLayer(histLine);  histLine = null; }
+
+  document.getElementById("lastSeen").textContent     = "--";
+  document.getElementById("battery").textContent      = "--%";
+  document.getElementById("motionStatus").textContent = "--";
+  document.getElementById("coords").textContent       = "--";
+  document.getElementById("btnOn").style.display      = "block";
+  document.getElementById("btnOff").style.display     = "none";
+
+  histOn = false;
+  document.getElementById("btnHist").textContent = "📂 History";
+  document.getElementById("btnRename").style.display = "inline-block";
+
+  updateInfoTagName();
+  setOnline(false);
+  listenTag(tag);
+}
+
+// ── Add Tag Modal ──
+function showAddTag() {
+  document.getElementById("inputTagId").value      = "";
+  document.getElementById("inputTagName").value    = "";
+  document.getElementById("addTagError").style.display = "none";
+  document.getElementById("addTagModal")
+    .classList.add("show");
+}
+
+function hideAddTag() {
+  document.getElementById("addTagModal")
+    .classList.remove("show");
+}
+
+function addTag() {
+  const tagId   = document.getElementById("inputTagId")
+                    .value.trim().toUpperCase();
+  const name    = document.getElementById("inputTagName")
+                    .value.trim();
+  const errEl   = document.getElementById("addTagError");
+
+  if (!tagId) {
+    errEl.textContent   = "⚠ Please enter a Tag ID.";
+    errEl.style.display = "block";
+    return;
+  }
+
+  tagRef(tagId).set({
+    name:    name || tagId,
+    addedAt: Date.now()
+  })
+  .then(() => {
+    hideAddTag();
+
+    const select   = document.getElementById("tagSelect");
+    // Remove placeholder if present
+    if (select.options[0] && !select.options[0].value)
+      select.remove(0);
+
+    // Add to dropdown if not already there
+    const exists = Array.from(select.options)
+      .some(o => o.value === tagId);
+    if (!exists) {
+      const opt        = document.createElement("option");
+      opt.value        = tagId;
+      opt.dataset.name = name || tagId;
+      opt.textContent  = name || tagId;
+      select.appendChild(opt);
+    }
+
+    select.value = tagId;
+    tag          = tagId;
+    tagName      = name || tagId;
+    document.getElementById("btnRename")
+      .style.display = "inline-block";
+    switchTag();
+  })
+  .catch(err => {
+    document.getElementById("addTagError").textContent =
+      "⚠ Error: " + err.message;
+    document.getElementById("addTagError")
+      .style.display = "block";
+  });
+}
+
+// ── Rename Tag Modal ──
+function showRenameModal() {
+  if (!tag) return;
+  document.getElementById("renameTagId").value   = tag;
+  document.getElementById("renameTagName").value = tagName || "";
+  document.getElementById("renameError").style.display = "none";
+  document.getElementById("renameModal")
+    .classList.add("show");
+  // Select all text for easy editing
+  setTimeout(() =>
+    document.getElementById("renameTagName").select(), 100);
+}
+
+function hideRenameModal() {
+  document.getElementById("renameModal")
+    .classList.remove("show");
+}
+
+function saveRename() {
+  const newName = document.getElementById("renameTagName")
+                    .value.trim();
+  const errEl   = document.getElementById("renameError");
+
+  if (!newName) {
+    errEl.textContent   = "⚠ Please enter a name.";
+    errEl.style.display = "block";
+    return;
+  }
+
+  // Save new name to Firebase
+  tagRef(tag).update({ name: newName })
+  .then(() => {
+    tagName = newName;
+    hideRenameModal();
+
+    // Update dropdown option text + dataset
+    const select = document.getElementById("tagSelect");
+    const opt    = Array.from(select.options)
+      .find(o => o.value === tag);
+    if (opt) {
+      opt.textContent  = newName;
+      opt.dataset.name = newName;
+    }
+
+    // Update info bar
+    updateInfoTagName();
+
+    // Update marker popup if marker exists
+    if (marker)
+      marker.getPopup().setContent(
+        "<b>" + newName + "</b><br>" + tag);
+  })
+  .catch(err => {
+    errEl.textContent   = "⚠ Error: " + err.message;
+    errEl.style.display = "block";
+  });
+}
+
+// Close modals on outside click
+document.getElementById("addTagModal")
+  .addEventListener("click", function(e) {
+    if (e.target === this) hideAddTag();
+  });
+document.getElementById("renameModal")
+  .addEventListener("click", function(e) {
+    if (e.target === this) hideRenameModal();
+  });
+
+// ── Time ago ──
+function timeAgo(t) {
+  const d = Date.now() - t;
+  if (d < 60000)    return "Just now";
+  if (d < 3600000)  return Math.floor(d/60000)    + " min ago";
+  if (d < 86400000) return Math.floor(d/3600000)  + " hrs ago";
+  return                    Math.floor(d/86400000) + " days ago";
+}
+
+// ── Start ──
+auth.onAuthStateChanged(() => loadUserTags());
+
+</script>
+</body>
+</html>
